@@ -39,6 +39,22 @@ def test_job_store_round_trip_and_chat_history(tmp_path) -> None:
     assert "Animation completed" in messages[0].assistant_response
 
 
+def test_create_chat_truncates_long_titles(tmp_path) -> None:
+    settings = make_sqlite_settings(tmp_path)
+    store = JobStore(settings)
+    long_title = "Explain the difference between an API and MCP. " * 20
+
+    chat = store.create_chat(
+        "chatlong",
+        tenant_id="local",
+        user_id="local-user",
+        title=long_title,
+    )
+
+    assert len(chat.title) == 200
+    assert chat.title == long_title[:200]
+
+
 def test_storage_rejects_non_alphanumeric_job_ids(tmp_path) -> None:
     settings = make_sqlite_settings(tmp_path)
     storage = LocalStorageService(settings)

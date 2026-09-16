@@ -18,6 +18,7 @@ from shared.database.session import get_engine, session_scope
 
 DEFAULT_TENANT_ID = "local"
 DEFAULT_USER_ID = "local-user"
+CHAT_TITLE_MAX_LENGTH = 200
 
 
 class JobStore:
@@ -51,12 +52,13 @@ class JobStore:
     ) -> ChatRecord:
         self.ensure_tenant(tenant_id)
         now = datetime.now(UTC)
+        stored_title = title.strip()[:CHAT_TITLE_MAX_LENGTH] or "Untitled video"
         with session_scope(self.settings) as session:
             row = ChatRow(
                 id=chat_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                title=title,
+                title=stored_title,
                 created_at=now,
                 updated_at=now,
             )

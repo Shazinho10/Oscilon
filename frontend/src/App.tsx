@@ -73,16 +73,17 @@ export default function App() {
   /* ---------- the flow, step by step ---------- */
 
   async function start(topic: string) {
-    setStarted(true);
     try {
       const newChat: any = await createChat(topic)
       flow.current = { chatId: newChat.id, topic, voiceover: false, awaitingBrief: false }
       setSessions((prev: any) => [newChat, ...prev])
       setActiveChatId(newChat.id)
     } catch (error) {
+      setStarted(false)
       setToast('failed to start chat session')
       return
     }
+    setStarted(true);
     setTitle(topic);
     setValues({ topic: shorten(topic, 22) });
     addUser(topic);
@@ -419,7 +420,7 @@ export default function App() {
           onSend={(text) => {
             if (!started) {
               start(text);
-            } else if (flow.current.awaitingBrief) {
+            } else if (flow.current.awaitingBrief || stage === 'topic' || stage === 'voice') {
               applyBrief(text);
             } else {
               addUser(text);
