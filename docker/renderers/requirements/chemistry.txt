@@ -1,0 +1,4 @@
+manim-chemistry==0.5.1
+pubchempy
+rdkit
+sympy

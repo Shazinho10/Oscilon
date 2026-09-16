@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "oscilon"
+version = "0.1.0"
+description = "Natural-language scientific animation generation with Manim and LangGraph"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.10",
+  "pydantic-settings>=2.7",
+  "langchain>=0.3",
+  "langchain-openai>=0.3",
+  "langchain-google-genai>=2.0",
+  "langgraph>=0.2",
+  "langgraph-checkpoint-sqlite>=2.0",
+  "google-genai>=1.0",
+  "langchain-deepseek>=1.1.0",
+  "langfuse>=4.14.3",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.1",
+  "alembic>=1.14",
+  "langgraph-checkpoint-postgres>=2.0",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+]
+
+[project.scripts]
+oscilon = "oscilon.cli:main"
+
+[dependency-groups]
+dev = [
+  "pre-commit>=4.6.1",
+  "pytest>=8.3",
+  "pytest-asyncio>=0.25",
+  "ruff>=0.9",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app", "src/oscilon", "src/primer", "src/shared"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"migrations" = "migrations"
+"alembic.ini" = "alembic.ini"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["animations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Long lines here are literal LLM prompt/narration text; wrapping them would
+# insert real newlines into the string content sent to the model.
+"src/oscilon/domain/agents/director/prompt.py" = ["E501"]
+"src/oscilon/domain/agents/code_generator/prompt.py" = ["E501"]

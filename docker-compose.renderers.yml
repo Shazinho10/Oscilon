@@ -1,0 +1,32 @@
+services:
+  math:
+    image: oscilon-renderer-math:latest
+    build:
+      context: ./docker/renderers
+      args:
+        PROFILE: math
+        BASE_IMAGE: manimcommunity/manim:stable
+
+  physics:
+    image: oscilon-renderer-physics:latest
+    build:
+      context: ./docker/renderers
+      args:
+        PROFILE: physics
+        BASE_IMAGE: manimcommunity/manim:v0.18.1
+
+  chemistry:
+    image: oscilon-renderer-chemistry:latest
+    build:
+      context: ./docker/renderers
+      args:
+        PROFILE: chemistry
+        BASE_IMAGE: manimcommunity/manim:stable
+
+  data:
+    image: oscilon-renderer-data:latest
+    build:
+      context: ./docker/renderers
+      args:
+        PROFILE: data
+        BASE_IMAGE: manimcommunity/manim:stable

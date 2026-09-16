@@ -1,0 +1,21 @@
+.venv
+.venv/
+
+# Python bytecode and caches
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyre/
+.pytype/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+
+.env
+.langfuse/
+animations/*
+!animations/.gitkeep

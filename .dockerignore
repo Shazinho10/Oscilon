@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.langfuse
+animations
+.env
+tests
+frontend/node_modules
+frontend/dist

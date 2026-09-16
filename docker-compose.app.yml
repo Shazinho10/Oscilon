@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: docker.io/postgres:17
+    container_name: oscilon-new-postgres
+    restart: unless-stopped
+    ports:
+      # 5434, not 5433: this is a fresh, compose-managed Postgres separate
+      # from any other oscilon-postgres container you may already have
+      # running on the host at 5433 (e.g. from `scripts/start-postgres.sh`
+      # or an older checkout) — it won't touch that container or its data.
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: oscilon
+      POSTGRES_PASSWORD: oscilon
+      POSTGRES_DB: oscilon
+    volumes:
+      - oscilon_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oscilon -d oscilon"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # The bridge API. It shells out to the real `oscilon` CLI per request,
+  # which launches sibling Manim renderer containers via the Docker socket
+  # mounted below — so paths it bind-mounts for those containers have to
+  # resolve to the same place on the HOST as they do in here. Binding
+  # ${PWD}/animations to the identical absolute path on both sides is what
+  # makes that line up; run `docker compose` from the repo root.
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oscilon-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      OSCILON_DATABASE_URL: postgresql+psycopg://oscilon:oscilon@postgres:5432/oscilon
+      OSCILON_ANIMATIONS_DIR: /app/animations
+      OSCILON_DOCKER_DAEMON_MOUNT_PATH: ${OSCILON_DOCKER_DAEMON_MOUNT_PATH:-${PWD}/animations}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./animations:/app/animations
+    ports:
+      # 8001, not 8000: an unrelated, older oscilon-api container from a
+      # different checkout (~/Documents/Oscilon) already holds 8000 on this
+      # machine and auto-restarts with Docker Desktop.
+      - "8001:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: oscilon-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+
+volumes:
+  oscilon_postgres_data:
+  frontend_node_modules:
