@@ -115,7 +115,7 @@ export default function App() {
         chatId: flow.current.chatId as string,
         prompt: flow.current.topic,
         voiceover: flow.current.voiceover,
-        visualReview: true,
+        visualReview: false,
       });
       bridgeId = created.bridge_id;
     } catch (err) {

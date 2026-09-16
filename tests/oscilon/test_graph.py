@@ -236,6 +236,8 @@ def test_code_generation_prompt_includes_original_request_and_brief() -> None:
     assert "[science] 12.0s" in human
     assert "fix_in_frame" in SYSTEM_PROMPT.lower()
     assert "do not use" in SYSTEM_PROMPT.lower()
+    assert "surroundingrectangle" in SYSTEM_PROMPT.lower()
+    assert "anti-spaghetti" in SYSTEM_PROMPT.lower()
 
 
 def test_script_narrator_returns_graph_compatible_state() -> None:

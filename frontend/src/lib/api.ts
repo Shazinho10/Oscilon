@@ -8,7 +8,7 @@ export interface CreateJobOptions {
   chatId: string,
   prompt: string;
   voiceover: boolean;
-  visualReview: boolean;
+  visualReview?: boolean;
   quality?: 'l' | 'm' | 'h' | 'k';
   maxDurationSeconds?: number;
 }
@@ -58,7 +58,7 @@ export function createJob(opts: CreateJobOptions): Promise<{ bridge_id: string }
       chat_id: opts.chatId,
       prompt: opts.prompt,
       voiceover: opts.voiceover,
-      visual_review: opts.visualReview,
+      visual_review: opts.visualReview ?? false,
       quality: opts.quality ?? 'h',
       max_duration_seconds: opts.maxDurationSeconds ?? 90,
     }),

@@ -16,9 +16,19 @@ class ModelProvider(StrEnum):
     DEEPSEEK = "deepseek"
 
 
-def model_provider(model: str) -> ModelProvider:
+MODEL_ALIASES = {
+    "gemini": "gemini-3.6-flash",
+}
+
+
+def resolve_model_name(model: str) -> str:
     normalized = model.lower().removeprefix("models/")
-    if normalized.startswith("gemini-"):
+    return MODEL_ALIASES.get(normalized, model)
+
+
+def model_provider(model: str) -> ModelProvider:
+    normalized = resolve_model_name(model).lower().removeprefix("models/")
+    if normalized == "gemini" or normalized.startswith("gemini-"):
         return ModelProvider.GEMINI
     if normalized.startswith("deepseek-"):
         return ModelProvider.DEEPSEEK
@@ -64,12 +74,13 @@ def create_deepseek_model(settings: Settings, model: str) -> BaseChatModel:
 
 
 def create_chat_model(settings: Settings, model: str) -> BaseChatModel:
-    provider = model_provider(model)
+    resolved = resolve_model_name(model)
+    provider = model_provider(resolved)
     if provider == ModelProvider.GEMINI:
-        return create_gemini_model(settings, model)
+        return create_gemini_model(settings, resolved)
     if provider == ModelProvider.DEEPSEEK:
-        return create_deepseek_model(settings, model)
-    return create_openai_model(settings, model)
+        return create_deepseek_model(settings, resolved)
+    return create_openai_model(settings, resolved)
 
 
 def with_structured_output(

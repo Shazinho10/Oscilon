@@ -11,6 +11,7 @@ from oscilon.domain.agents.llm import (
     ModelProvider,
     create_chat_model,
     model_provider,
+    resolve_model_name,
     with_structured_output,
 )
 from oscilon.domain.agents.state import AnimationState
@@ -85,9 +86,10 @@ class OpenAIFrameReviewer(VisualReviewer):
         self,
         model: BaseChatModel | None = None,
         settings: Settings | None = None,
+        model_name: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.model_name = self.settings.video_review_model
+        self.model_name = model_name or self.settings.video_review_model
         model = model or create_chat_model(self.settings, self.model_name)
         self.model = with_structured_output(
             model,
@@ -136,7 +138,7 @@ class OpenAIFrameReviewer(VisualReviewer):
 class GeminiVideoReviewer(VisualReviewer):
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
-        self.model_name = self.settings.video_review_model
+        self.model_name = resolve_model_name(self.settings.video_review_model)
 
     def review_artifact(
         self,
@@ -200,5 +202,10 @@ def build_visual_reviewer(
     settings = settings or get_settings()
     provider = model_provider(settings.video_review_model)
     if provider == ModelProvider.GEMINI:
-        return GeminiVideoReviewer(settings=settings) if settings.google_api_key else None
+        if not settings.google_api_key:
+            logger.warning(
+                "Gemini visual review is configured but OSCILON_GOOGLE_API_KEY is empty"
+            )
+            return None
+        return GeminiVideoReviewer(settings=settings)
     return OpenAIFrameReviewer(settings=settings) if settings.openai_api_key else None

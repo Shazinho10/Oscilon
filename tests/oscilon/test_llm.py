@@ -5,6 +5,7 @@ from oscilon.domain.agents.llm import (
     ModelProvider,
     create_chat_model,
     model_provider,
+    resolve_model_name,
     with_structured_output,
 )
 from oscilon.domain.schemas import GeneratedCode
@@ -17,7 +18,8 @@ from shared.config import Settings
         ("gpt-4o", ModelProvider.OPENAI),
         ("o3-mini", ModelProvider.OPENAI),
         ("gemini-2.5-pro", ModelProvider.GEMINI),
-        ("models/gemini-2.5-flash", ModelProvider.GEMINI),
+        ("gemini", ModelProvider.GEMINI),
+        ("models/gemini-3.6-flash", ModelProvider.GEMINI),
         ("deepseek-v4-pro", ModelProvider.DEEPSEEK),
         ("deepseek-v4-flash", ModelProvider.DEEPSEEK),
     ],
@@ -29,6 +31,10 @@ def test_model_provider_is_inferred_from_model_name(model, provider) -> None:
 def test_model_provider_rejects_unknown_model_family() -> None:
     with pytest.raises(ValueError, match="Cannot infer a provider"):
         model_provider("unknown-model")
+
+
+def test_gemini_alias_resolves_to_flash() -> None:
+    assert resolve_model_name("gemini") == "gemini-3.6-flash"
 
 
 def test_create_chat_model_uses_chat_deepseek() -> None:

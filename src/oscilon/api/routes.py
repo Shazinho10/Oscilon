@@ -58,7 +58,7 @@ class CreateJobRequest(BaseModel):
     chat_id: str | None = None
     prompt: str = Field(min_length=10, max_length=8_000)
     voiceover: bool = False
-    visual_review: bool = True
+    visual_review: bool = False
     quality: Literal["l", "m", "h", "k"] = "h"
     max_duration_seconds: int = Field(default=90, ge=1, le=300)
 

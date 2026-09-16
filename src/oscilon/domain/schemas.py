@@ -163,9 +163,9 @@ class VisualReviewVerdict(BaseModel):
 
 
 class RetryPolicy(BaseModel):
-    max_generation_attempts: int = Field(default=8, ge=1, le=20)
+    max_generation_attempts: int = Field(default=2, ge=1, le=20)
     max_code_review_attempts: int = Field(default=2, ge=1, le=10)
-    max_render_attempts: int = Field(default=5, ge=1, le=15)
+    max_render_attempts: int = Field(default=2, ge=1, le=15)
     max_visual_attempts: int = Field(default=2, ge=1, le=10)
 
 

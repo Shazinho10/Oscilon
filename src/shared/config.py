@@ -44,9 +44,9 @@ class Settings(BaseSettings):
     renderer_chemistry_image: str = "oscilon-renderer-chemistry:latest"
     renderer_data_image: str = "oscilon-renderer-data:latest"
     renderer_motion_image: str = "oscilon-renderer-motion:latest"
-    render_timeout_seconds: int = 180
-    render_memory: str = "2g"
-    render_cpus: float = 2.0
+    render_timeout_seconds: int = 600
+    render_memory: str = "4g"
+    render_cpus: float = 4.0
     preview_quality: str = "l"
     final_quality: str = "h"
     frame_sample_count: int = 12

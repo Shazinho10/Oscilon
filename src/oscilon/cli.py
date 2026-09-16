@@ -71,7 +71,7 @@ def run(
     )
     try:
         services = services_factory()
-    except LangfuseConfigError as exc:
+    except (LangfuseConfigError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
