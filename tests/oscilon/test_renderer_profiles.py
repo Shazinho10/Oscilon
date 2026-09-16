@@ -10,6 +10,7 @@ def test_settings_select_renderer_image_by_profile() -> None:
         renderer_physics_image="physics-image",
         renderer_chemistry_image="chemistry-image",
         renderer_data_image="data-image",
+        renderer_motion_image="motion-image",
     )
 
     assert settings.renderer_image("core") == "core-image"
@@ -17,6 +18,7 @@ def test_settings_select_renderer_image_by_profile() -> None:
     assert settings.renderer_image("physics") == "physics-image"
     assert settings.renderer_image("chemistry") == "chemistry-image"
     assert settings.renderer_image("data") == "data-image"
+    assert settings.renderer_image("motion") == "motion-image"
 
 
 def test_settings_reject_unknown_renderer_profile() -> None:

@@ -1,13 +1,19 @@
-from oscilon.domain.agents.code_generator.prompt import SYSTEM_PROMPT
+from oscilon.domain.agents.code_generator.prompt import SYSTEM_PROMPT, build_generation_prompt
 from oscilon.domain.agents.script_narrator.agent import ScriptNarrator
 from oscilon.domain.schemas import (
     AnimationRequest,
+    BeatKind,
     CodeReviewVerdict,
+    DirectorBeat,
+    DirectorPlan,
+    EditorialRole,
     GeneratedCode,
     JobStatus,
+    MotionDosage,
     Narration,
     RenderArtifact,
     RetryPolicy,
+    UserBrief,
     VisualReviewVerdict,
     VoiceoverArtifact,
 )
@@ -16,7 +22,61 @@ from oscilon.domain.workflows.graph import build_graph
 
 class FakeDirector:
     def direct(self, state):
-        return {"script": state["request"].prompt, "status": JobStatus.GENERATING}
+        prompt = state["request"].prompt
+        plan = DirectorPlan(
+            title="Wave",
+            script=prompt,
+            brief=UserBrief(topic=prompt),
+            dosage=MotionDosage.WRAPPER,
+            beats=[
+                DirectorBeat(
+                    id="title",
+                    kind=BeatKind.EDITORIAL,
+                    role=EditorialRole.TITLE,
+                    duration_s=4,
+                    visual="Wave",
+                ),
+                DirectorBeat(
+                    id="science",
+                    kind=BeatKind.SCIENCE,
+                    duration_s=12,
+                    visual="A sine wave moving left to right",
+                ),
+                DirectorBeat(
+                    id="recap",
+                    kind=BeatKind.EDITORIAL,
+                    role=EditorialRole.RECAP,
+                    duration_s=5,
+                    visual="Waves travel energy, not matter",
+                ),
+            ],
+        )
+        return {
+            "script": plan.script,
+            "director_plan": plan,
+            "brief": plan.brief,
+            "status": JobStatus.GENERATING,
+        }
+
+
+class RecordingMotionWrapper:
+    def __init__(self):
+        self.calls = 0
+
+    def should_wrap(self, plan, request):
+        return plan is not None or request.enable_voiceover
+
+    def wrap(self, job_id, artifact, plan, *, narration=None, voiceover=None):
+        self.calls += 1
+        return artifact.model_copy(update={"video_path": artifact.video_path + ".wrapped.mp4"})
+
+
+class FailingMotionWrapper:
+    def should_wrap(self, plan, request):
+        return True
+
+    def wrap(self, job_id, artifact, plan, *, narration=None, voiceover=None):
+        raise RuntimeError("chrome failed")
 
 
 class FakeNarrator:
@@ -43,7 +103,9 @@ class FakeTTSAgent:
         }
 
 
-def build_test_graph(generator, reviewer, renderer, visual_reviewer, *, tts_agent=None):
+def build_test_graph(
+    generator, reviewer, renderer, visual_reviewer, *, tts_agent=None, motion_wrapper=None
+):
     return build_graph(
         generator,
         reviewer,
@@ -52,6 +114,7 @@ def build_test_graph(generator, reviewer, renderer, visual_reviewer, *, tts_agen
         director=FakeDirector(),
         narrator=FakeNarrator(),
         tts_agent=tts_agent or FakeTTSAgent(),
+        motion_wrapper=motion_wrapper,
     )
 
 
@@ -128,7 +191,7 @@ def initial_state(
     max_generations=3,
     enable_visual_review=False,
     enable_voiceover=False,
-    enable_director=False,
+    enable_director=True,
 ):
     return {
         "job_id": "abc123",
@@ -157,7 +220,20 @@ class FakeNarratorChain:
         return Narration(script="<speak>Hello <break time='500ms'/> world.</speak>")
 
 
-def test_code_generation_prompt_rejects_legacy_manim_api() -> None:
+def test_code_generation_prompt_includes_original_request_and_brief() -> None:
+    messages = build_generation_prompt().format_messages(
+        prompt="script",
+        original_prompt="user original",
+        brief="must_show: skateboard",
+        science_beats="- [science] 12.0s",
+        max_duration_seconds=90,
+        previous_source="None",
+        feedback="None",
+    )
+    human = messages[1].content
+    assert "user original" in human
+    assert "must_show: skateboard" in human
+    assert "[science] 12.0s" in human
     assert "fix_in_frame" in SYSTEM_PROMPT.lower()
     assert "do not use" in SYSTEM_PROMPT.lower()
 
@@ -244,7 +320,7 @@ def test_graph_runs_visual_review_when_enabled() -> None:
     assert result["visual_attempts"] == 1
 
 
-def test_graph_runs_director_when_explicitly_enabled() -> None:
+def test_graph_runs_director_by_default() -> None:
     graph = build_test_graph(
         FakeGenerator(),
         FakeCodeReviewer(),
@@ -252,13 +328,14 @@ def test_graph_runs_director_when_explicitly_enabled() -> None:
         FakeVisualReviewer(),
     )
 
-    result = graph.invoke(initial_state(enable_director=True))
+    result = graph.invoke(initial_state())
 
     assert result["status"] == JobStatus.COMPLETED
     assert result["script"] == "Animate a sine wave moving from left to right."
+    assert result["director_plan"].dosage == MotionDosage.WRAPPER
 
 
-def test_graph_skips_director_by_default() -> None:
+def test_graph_skips_director_when_disabled() -> None:
     class ExplodingDirector:
         def direct(self, state):
             raise AssertionError("director should not run unless explicitly enabled")
@@ -273,10 +350,42 @@ def test_graph_skips_director_by_default() -> None:
         tts_agent=FakeTTSAgent(),
     )
 
-    result = graph.invoke(initial_state())
+    result = graph.invoke(initial_state(enable_director=False))
 
     assert result["status"] == JobStatus.COMPLETED
     assert result.get("script") is None
+
+
+def test_graph_wraps_motion_after_final_render() -> None:
+    wrapper = RecordingMotionWrapper()
+    graph = build_test_graph(
+        FakeGenerator(),
+        FakeCodeReviewer(),
+        FakeRenderer(),
+        FakeVisualReviewer(),
+        motion_wrapper=wrapper,
+    )
+
+    result = graph.invoke(initial_state())
+
+    assert result["status"] == JobStatus.COMPLETED
+    assert wrapper.calls == 1
+    assert result["artifact"].video_path.endswith(".wrapped.mp4")
+
+
+def test_graph_keeps_science_render_when_wrap_fails() -> None:
+    graph = build_test_graph(
+        FakeGenerator(),
+        FakeCodeReviewer(),
+        FakeRenderer(),
+        FakeVisualReviewer(),
+        motion_wrapper=FailingMotionWrapper(),
+    )
+
+    result = graph.invoke(initial_state())
+
+    assert result["status"] == JobStatus.COMPLETED
+    assert result["artifact"].video_path.endswith("-final.mp4")
 
 
 def test_graph_stops_after_generation_budget() -> None:

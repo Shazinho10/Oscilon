@@ -12,13 +12,14 @@ from shared.logging import configure_logging
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="oscilon",
-        description="Generate a reviewed Manim animation from the command line.",
+        description="Generate a reviewed STEM animation from the command line.",
     )
     parser.add_argument("prompt", help="Natural-language scientific animation request")
     parser.add_argument(
         "--director",
-        action="store_true",
-        help="Enable the director planning stage before code generation (disabled by default)",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Run the director planning stage before code generation (on by default)",
     )
     parser.add_argument(
         "--visual-review",
@@ -40,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--quality",
         choices=["l", "m", "h", "k"],
         default="h",
-        help="Final Manim render quality (default: h)",
+        help="Final render quality (default: h)",
     )
     parser.add_argument(
         "--max-duration",

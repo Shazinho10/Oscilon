@@ -40,7 +40,7 @@ export default function Composer({ onSend, showSuggestions }: ComposerProps) {
           ref={areaRef}
           rows={1}
           value={text}
-          placeholder="e.g. Newton's 3rd law"
+          placeholder="e.g. Newton's 3rd law — or add who it's for, what to show, what to skip"
           aria-label="Describe the concept to explain"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

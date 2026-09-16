@@ -11,6 +11,7 @@ from oscilon.application.job_service import (
     DEFAULT_USER_ID,
     JobStore,
 )
+from oscilon.application.motion_service import MotionWrapService
 from oscilon.application.render_service import RenderService
 from oscilon.application.resume_service import build_resume_state_update, resolve_resume_as_node
 from oscilon.domain.agents.code_generator.agent import CodeGenerator
@@ -74,6 +75,7 @@ class AppServices:
             status_callback=self._update_status,
             checkpointer=checkpointer,
             settings=self.settings,
+            motion_wrapper=MotionWrapService(executor, self.storage, self.settings),
         )
 
     def _update_status(self, job_id, status, error=None, artifact=None) -> None:

@@ -29,3 +29,13 @@ class LocalStorageService:
         directory = self.job_directory(job_id) / stage
         directory.mkdir(exist_ok=True)
         return directory
+
+    def motion_input_directory(self, job_id: str) -> Path:
+        directory = self.job_directory(job_id) / "motion" / "input"
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
+
+    def motion_output_directory(self, job_id: str) -> Path:
+        directory = self.job_directory(job_id) / "motion" / "output"
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory

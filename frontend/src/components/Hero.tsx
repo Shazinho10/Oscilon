@@ -8,8 +8,8 @@ export default function Hero() {
         What should we <em>explain</em> today?
       </h1>
       <p>
-        Name a concept. Oscilon directs it, writes the animation code, reviews itself, and renders
-        it with Manim — you just pick voice-over and go.
+        Name a concept. Oscilon directs it, animates the science, and builds the
+        video — you just pick voice-over and go.
       </p>
     </div>
   );

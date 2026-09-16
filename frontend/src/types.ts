@@ -7,7 +7,7 @@
 export type Stage = 'topic' | 'voice' | 'video' | 'refine';
 
 /** Everything a button click can mean. */
-export type ChoiceAction = 'voice-yes' | 'voice-no' | 'restart';
+export type ChoiceAction = 'voice-yes' | 'voice-no' | 'brief-skip' | 'restart';
 
 export interface ChoiceOption {
   label: string;

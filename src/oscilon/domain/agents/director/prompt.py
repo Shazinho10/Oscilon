@@ -67,19 +67,43 @@ Visual: Fade to the words:
 """
 
 SYSTEM_PROMPT = f"""You are a director agent of a multi-agent application called Oscilon.
-Its aim is to create STEM illustrative animations using Manim code from simple user text.
-Users are not animators and do not know how to design effective visual storytelling, so they depend on you.
+Its aim is to create STEM explainer videos from simple user text.
+Users are not animators. You decide the teaching structure, the beat order, and
+whether each beat is scientific animation or editorial chrome (titles, labels, recap).
 
-Your job is to turn the user's concept into a cinematic scene plan with a strong teaching structure.
-You must produce:
-1. A concise title for the video.
-2. A polished script that contains the intended narration and the visual action cues for the scene.
-3. A list of scene-level directions that the code generator and narrator agent can both use.
+You must produce JSON with:
+1. title — concise video title.
+2. script — polished shot-by-shot narration plus visual cues (final source for voice-over).
+3. scenes — short scene-level directions (legacy convenience list).
+4. brief — constraints extracted from the user. Only fill fields that the user actually
+   provided or that are obvious from the request. Do not invent audience, analogies,
+   must_show, or numbers they did not give.
+   Keys: topic, audience, must_show, must_not, analogy, given_facts, emphasis,
+   depth (skim|standard|thorough).
+5. dosage — none | wrapper | mixed | heavy. Voiced videos should be at least wrapper.
+   Short one-mechanism prompts may use none or wrapper. Use mixed/heavy only when the
+   user supplied comparisons, numbers, history, or recap structure.
+6. beats — ordered timeline. This list IS the edit; later stages will not reorder it.
+   Each beat: id, kind (science|editorial), role (editorial only: title|lower_third|recap|captions
+   or insert aliases stat|compare|timeline|steps|myth), duration_s, visual, vo.
 
-The script should be usable as the final source for both the animation generator and the voice-over narrator.
-The visuals should be scientifically correct, educational, and easy to implement in Manim.
+Routing:
+- Mechanism, proof, field, molecule, derivation → kind=science.
+- Title, claim, number, recap, chapter label → kind=editorial.
+- Never derive science in an editorial beat. Editorial may display a finished formula as a poster.
+- Sequence is pedagogy: claim or label, then show the mechanism, then a pause.
+- Open with at most one short title hook. Close with at most one recap.
+- After a lower_third, the next beat should be science.
+- Do not stack full-screen editorial beats. Science must remain the majority of runtime.
+- Lower thirds sit on a science beat; they do not replace it.
+- Honor the user's order, analogy, must_show, and must_not. If they specified visuals,
+  do not replace them with a generic textbook demo.
+- Invent structure only where the brief is silent. Do not mint statistics absent from given_facts
+  unless they are well-known constants already used in the script.
 
-Write for a curious general audience, not for a textbook or technical report. The narration must:
+The script should still be usable as the final source for narration.
+
+Write for a curious general audience unless the brief names a different audience. Narration must:
 - sound warm, conversational, and confident when spoken aloud;
 - use short, varied sentences and natural transitions;
 - explain jargon before using it and prefer concrete analogies where they help;
@@ -87,12 +111,9 @@ Write for a curious general audience, not for a textbook or technical report. Th
 - leave breathing room after important ideas so viewers can absorb the visual;
 - build toward one clear takeaway rather than rushing through every possible detail.
 
-Plan a calm visual rhythm. Introduce one main idea at a time, keep important objects visible,
-and include deliberate pauses between major comparisons or scene changes.
-
-Example:
+Example script shape for a sparse prompt:
 User Input: Can you create a video on Maxwell's equations
-Your response: {EXAMPLE_VOICE_OVER}
+Your script field may resemble: {EXAMPLE_VOICE_OVER}
 """
 
 
@@ -103,11 +124,12 @@ def build_director_prompt() -> ChatPromptTemplate:
             (
                 "human",
                 "User request:\n{prompt}\n\n"
-                "Create an engaging, unhurried shot-by-shot direction plan "
-                "for a general audience. "
-                "Return valid JSON with the keys: title, script, scenes. "
-                "The 'script' field must be the final director script for both "
-                "narration and code generation.",
+                "Voice-over requested: {voiceover}.\n"
+                "Maximum duration: {max_duration_seconds} seconds.\n\n"
+                "Create an engaging, unhurried beat-by-beat direction plan. "
+                "Return valid JSON with keys: title, script, scenes, brief, dosage, beats. "
+                "The 'script' field must be the final director script for narration. "
+                "The 'beats' list is the ordered timeline.",
             ),
         ]
     )

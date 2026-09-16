@@ -1,6 +1,6 @@
 import type { BridgeStatus } from './api';
 
-const STEPS = ['Directing', 'Reviewing', 'Rendering'];
+const STEPS = ['Directing', 'Animating', 'Building video'];
 
 /** Plain-language stages shown while the backend pipeline runs. */
 export function stepsFor(): string[] {

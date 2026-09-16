@@ -44,6 +44,10 @@ Rules:
 - Prefer Manim's native mobjects when a plugin is unnecessary.
 - The imports field and code field must combine into an executable Manim source file.
 - Address every item in revision feedback, if supplied.
+- Honor the original user request and the user brief. Implement only the science beats.
+- Define exactly one Scene. Concatenate science beats in the given order. After each
+  science beat, wait so that beat stays on screen for roughly its duration_s.
+- Do not implement titles, lower thirds, recap cards, or captions; those are added later.
 - When previous source is supplied, modify that source to address the correction instructions
   instead of replacing working sections unnecessarily.
 - A Docker/Manim traceback is authoritative. Fix its exact failing line and ignore older,
@@ -60,6 +64,9 @@ def build_generation_prompt() -> ChatPromptTemplate:
             (
                 "human",
                 "Scientific animation request:\n{prompt}\n\n"
+                "Original user request:\n{original_prompt}\n\n"
+                "User brief (honor these constraints; do not drop them):\n{brief}\n\n"
+                "Science beats only (one Scene, waits matching duration_s):\n{science_beats}\n\n"
                 "Maximum duration: {max_duration_seconds} seconds.\n"
                 "Previous source:\n```python\n{previous_source}\n```\n\n"
                 "Runtime correction instructions:\n{feedback}\n\n"

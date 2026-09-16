@@ -6,7 +6,7 @@ import Thread from './components/Thread';
 import Composer from './components/Composer';
 import Toast from './components/Toast';
 import { NODES } from './lib/flow';
-import { formatTime, shorten, uid, wait } from './lib/helpers';
+import { formatTime, isShortPrompt, shorten, uid, wait } from './lib/helpers';
 import { createJob, getJob, createChat, listChats, getChatSession, type ChatRecord, deleteChatSession } from './lib/api';
 import { activeIndexFor, stepsFor } from './lib/progress';
 import type { ChoiceAction, FlowValues, Message, Stage } from './types';
@@ -33,9 +33,10 @@ export default function App() {
      We use one here because the async flow functions below need to read
      the latest values immediately, and state updates arrive later. */
   const flow = useRef({
-    chatId: null,
+    chatId: null as string | null,
     topic: '',
     voiceover: false,
+    awaitingBrief: false,
   });
 
   /* The in-flight poll loop, so we can cancel it on restart/unmount. */
@@ -75,7 +76,7 @@ export default function App() {
     setStarted(true);
     try {
       const newChat: any = await createChat(topic)
-      flow.current = { chatId: newChat.id, topic, voiceover: false }
+      flow.current = { chatId: newChat.id, topic, voiceover: false, awaitingBrief: false }
       setSessions((prev: any) => [newChat, ...prev])
       setActiveChatId(newChat.id)
     } catch (error) {
@@ -85,9 +86,29 @@ export default function App() {
     setTitle(topic);
     setValues({ topic: shorten(topic, 22) });
     addUser(topic);
-    setStage('voice');
+    if (isShortPrompt(topic)) {
+      setStage('topic');
+      flow.current.awaitingBrief = true;
+      await wait(430);
+      await say(
+        `Got it — ${topic}. Anything we should hit or skip? You can add who it's for, what to show, or what to leave out.`,
+      );
+      push({
+        id: uid(),
+        kind: 'choices',
+        resolved: false,
+        options: [{ label: 'Skip', action: 'brief-skip', sub: true }],
+      });
+      return;
+    }
 
-    await wait(430);
+    await askVoice(topic);
+  }
+
+  async function askVoice(topic: string) {
+    flow.current.awaitingBrief = false;
+    setStage('voice');
+    await wait(280);
     await say(`Got it — ${topic}. Do you want a voice over?`);
     push({
       id: uid(),
@@ -98,6 +119,16 @@ export default function App() {
         { label: 'No', action: 'voice-no' },
       ],
     });
+  }
+
+  async function applyBrief(detail: string) {
+    const merged = `${flow.current.topic}\n\n${detail}`.trim();
+    flow.current.topic = merged;
+    flow.current.awaitingBrief = false;
+    setTitle(merged);
+    setValue('topic', shorten(merged, 22));
+    addUser(detail, 'Brief');
+    await askVoice(merged);
   }
 
   async function handleVoice(wantsVoice: boolean) {
@@ -120,10 +151,10 @@ export default function App() {
     let bridgeId: string;
     try {
       const created = await createJob({
-        chatId: flow.current.chatId,
+        chatId: flow.current.chatId as string,
         prompt: flow.current.topic,
         voiceover: flow.current.voiceover,
-        visualReview: false,
+        visualReview: true,
       });
       bridgeId = created.bridge_id;
     } catch (err) {
@@ -220,6 +251,10 @@ export default function App() {
         return handleVoice(true);
       case 'voice-no':
         return handleVoice(false);
+      case 'brief-skip':
+        flow.current.awaitingBrief = false;
+        addUser('Skip', 'Brief');
+        return askVoice(flow.current.topic);
       case 'restart':
         return reset();
     }
@@ -230,7 +265,7 @@ export default function App() {
   function reset() {
     stopPolling();
     setActiveChatId(null)
-    flow.current = { chatId: null, topic: '', voiceover: false };
+    flow.current = { chatId: null, topic: '', voiceover: false, awaitingBrief: false };
     setMessages([]);
     setStage('topic');
     setValues({});
@@ -262,7 +297,8 @@ export default function App() {
       flow.current = {
         chatId: data.chat.id,
         topic: data.chat.title,
-        voiceover: false
+        voiceover: false,
+        awaitingBrief: false,
       }
       const uiMessages: Message[] = []
       if (data.messages.length === 0) {
@@ -383,6 +419,8 @@ export default function App() {
           onSend={(text) => {
             if (!started) {
               start(text);
+            } else if (flow.current.awaitingBrief) {
+              applyBrief(text);
             } else {
               addUser(text);
               say('Use the buttons above to keep moving, or press Restart to start a new animation.');

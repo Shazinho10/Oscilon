@@ -5,6 +5,7 @@ from oscilon.domain.agents.llm import create_chat_model
 from oscilon.domain.agents.state import AnimationState
 from oscilon.domain.agents.structured import build_structured_chain, coerce_generated_code
 from oscilon.domain.schemas import GeneratedCode, JobStatus
+from oscilon.domain.timeline import format_brief_for_prompt, format_science_beats_for_prompt
 from oscilon.observability import agent_run_config
 from shared.config import Settings, get_settings
 from shared.logging import get_logger
@@ -32,11 +33,16 @@ class CodeGenerator:
         request = state["request"]
         feedback = state.get("feedback", [])
         previous = state.get("generated_code")
-        prompt = state.get("script") or request.prompt
+        plan = state.get("director_plan")
+        script = state.get("script") or request.prompt
+        brief = state.get("brief") or (plan.brief if plan is not None else None)
         logger.info("Generating Manim code for job %s", state["job_id"])
         raw_result = self.chain.invoke(
             {
-                "prompt": prompt,
+                "prompt": script,
+                "original_prompt": request.prompt,
+                "brief": format_brief_for_prompt(brief),
+                "science_beats": format_science_beats_for_prompt(plan),
                 "max_duration_seconds": request.max_duration_seconds,
                 "previous_source": previous.source
                 if previous

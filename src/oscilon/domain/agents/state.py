@@ -11,6 +11,7 @@ from oscilon.domain.schemas import (
     Narration,
     RenderArtifact,
     RetryPolicy,
+    UserBrief,
     VisualReviewVerdict,
     VoiceoverArtifact,
 )
@@ -25,6 +26,7 @@ class AnimationState(TypedDict, total=False):
     messages: Annotated[list, add_messages]
     script: str
     director_plan: DirectorPlan
+    brief: UserBrief
     narration: Narration
     voiceover: VoiceoverArtifact
     generated_code: GeneratedCode

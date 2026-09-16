@@ -20,6 +20,12 @@ export function shorten(text: string, max = 180): string {
   return text.length > max ? text.slice(0, max) + '…' : text;
 }
 
+/** True if the first message is too thin to treat as a full brief. */
+export function isShortPrompt(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length < 80 && !trimmed.includes('\n');
+}
+
 /** True if the person asked their computer to reduce animation. */
 export const prefersReducedMotion =
   typeof window !== 'undefined' &&

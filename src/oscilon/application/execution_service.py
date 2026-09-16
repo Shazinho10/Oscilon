@@ -110,3 +110,70 @@ class DockerExecutionService:
             detail = (completed.stderr or completed.stdout)[-4_000:]
             raise RenderError(f"Manim render failed: {detail}")
         return ExecutionResult(output_directory, completed.stdout, completed.stderr)
+
+    def _host_bind(self, path: Path) -> str:
+        resolved = path.resolve()
+        if self.settings.docker_daemon_mount_path:
+            try:
+                rel = resolved.relative_to(self.settings.animations_dir.resolve())
+                return str(Path(self.settings.docker_daemon_mount_path) / rel)
+            except ValueError:
+                pass
+        return str(resolved)
+
+    def render_motion(self, job_id: str) -> ExecutionResult:
+        input_directory = self.storage.motion_input_directory(job_id)
+        output_directory = self.storage.motion_output_directory(job_id)
+        renderer_image = self.settings.renderer_image("motion")
+        host_in = self._host_bind(input_directory)
+        host_out = self._host_bind(output_directory)
+        command = [
+            "docker",
+            "run",
+            "--rm",
+            "--user",
+            "root",
+            "--network",
+            "none",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "256",
+            "--memory",
+            self.settings.render_memory,
+            "--cpus",
+            str(self.settings.render_cpus),
+            "--shm-size",
+            "1g",
+            "--tmpfs",
+            "/tmp:rw,nosuid,size=1g",
+            "--tmpfs",
+            "/home:rw,nosuid,size=64m",
+            "-e",
+            "HOME=/tmp",
+            "--mount",
+            f"type=bind,src={host_in},dst=/input,readonly",
+            "--mount",
+            f"type=bind,src={host_out},dst=/output",
+            renderer_image,
+        ]
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=self.settings.render_timeout_seconds,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            raise RenderError("Docker is required but was not found") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise RenderError(
+                f"Motion render exceeded {self.settings.render_timeout_seconds} seconds"
+            ) from exc
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout)[-4_000:]
+            raise RenderError(f"Motion wrap failed: {detail}")
+        return ExecutionResult(output_directory, completed.stdout, completed.stderr)

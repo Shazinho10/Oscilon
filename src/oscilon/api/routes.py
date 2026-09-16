@@ -58,7 +58,7 @@ class CreateJobRequest(BaseModel):
     chat_id: str | None = None
     prompt: str = Field(min_length=10, max_length=8_000)
     voiceover: bool = False
-    visual_review: bool = False
+    visual_review: bool = True
     quality: Literal["l", "m", "h", "k"] = "h"
     max_duration_seconds: int = Field(default=90, ge=1, le=300)
 
@@ -86,7 +86,7 @@ def _run_job(bridge_job: BridgeJob, request: CreateJobRequest) -> None:
     # [project.scripts]). It's resolved from PATH so this works whether the
     # server itself was started with `uv run uvicorn ...` (PATH already has
     # .venv/bin prepended) or baked into a container image the same way.
-    args = ["oscilon"]
+    args = ["oscilon", "--director"]
 
     if request.chat_id:
         args += ["--chat-id", request.chat_id]

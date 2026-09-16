@@ -27,7 +27,7 @@ class RenderProfile(StrEnum):
 
 class AnimationRequest(BaseModel):
     prompt: str = Field(min_length=10, max_length=8_000)
-    enable_director: bool = False
+    enable_director: bool = True
     enable_visual_review: bool = False
     enable_voiceover: bool = False
     final_quality: str = Field(default="h", pattern="^[lmhk]$")
@@ -45,10 +45,73 @@ class VoiceoverArtifact(BaseModel):
     duration_seconds: float = 0
 
 
+class BriefDepth(StrEnum):
+    SKIM = "skim"
+    STANDARD = "standard"
+    THOROUGH = "thorough"
+
+
+class BeatKind(StrEnum):
+    SCIENCE = "science"
+    EDITORIAL = "editorial"
+
+
+class EditorialRole(StrEnum):
+    TITLE = "title"
+    LOWER_THIRD = "lower_third"
+    RECAP = "recap"
+    CAPTIONS = "captions"
+    STAT = "stat"
+    COMPARE = "compare"
+    TIMELINE = "timeline"
+    STEPS = "steps"
+    MYTH = "myth"
+
+
+WRAPPER_EDITORIAL_ROLES = {
+    EditorialRole.TITLE,
+    EditorialRole.LOWER_THIRD,
+    EditorialRole.RECAP,
+    EditorialRole.CAPTIONS,
+}
+
+
+class MotionDosage(StrEnum):
+    NONE = "none"
+    WRAPPER = "wrapper"
+    MIXED = "mixed"
+    HEAVY = "heavy"
+
+
+class UserBrief(BaseModel):
+    topic: str = ""
+    audience: str = ""
+    must_show: list[str] = Field(default_factory=list)
+    must_not: list[str] = Field(default_factory=list)
+    analogy: str = ""
+    given_facts: list[str] = Field(default_factory=list)
+    emphasis: str = ""
+    depth: BriefDepth = BriefDepth.STANDARD
+
+
+class DirectorBeat(BaseModel):
+    id: str = ""
+    kind: BeatKind = BeatKind.SCIENCE
+    role: EditorialRole | None = None
+    duration_s: float = Field(default=8, ge=0.5, le=120)
+    visual: str = ""
+    vo: str = ""
+    t0: float = 0
+    t1: float = 0
+
+
 class DirectorPlan(BaseModel):
     title: str = ""
     script: str
     scenes: list[str] = Field(default_factory=list)
+    brief: UserBrief = Field(default_factory=UserBrief)
+    dosage: MotionDosage = MotionDosage.WRAPPER
+    beats: list[DirectorBeat] = Field(default_factory=list)
 
 
 class GeneratedCode(BaseModel):

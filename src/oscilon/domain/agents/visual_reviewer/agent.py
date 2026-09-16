@@ -19,6 +19,7 @@ from oscilon.domain.schemas import (
     JobStatus,
     VisualReviewVerdict,
 )
+from oscilon.domain.timeline import format_brief_for_prompt
 from oscilon.observability import agent_run_config, model_metadata, observe_span
 from shared.config import Settings, get_settings
 from shared.logging import get_logger
@@ -38,12 +39,15 @@ class VisualReviewer(ABC):
         job_id: str,
         chat_id: str | None = None,
         tenant_id: str | None = None,
+        brief: str | None = None,
     ) -> VisualReviewVerdict:
         raise NotImplementedError
 
     def review(self, state: AnimationState) -> dict:
         artifact = state["preview"]
         diagnostics = list(state.get("feedback", []))
+        plan = state.get("director_plan")
+        brief = state.get("brief") or (plan.brief if plan is not None else None)
         verdict = self.review_artifact(
             state["request"].prompt,
             artifact.video_path,
@@ -52,6 +56,7 @@ class VisualReviewer(ABC):
             job_id=state["job_id"],
             chat_id=state.get("chat_id"),
             tenant_id=state.get("tenant_id"),
+            brief=format_brief_for_prompt(brief) if brief is not None else None,
         )
         feedback = list(state.get("feedback", []))
         if not verdict.approved:
@@ -100,8 +105,9 @@ class OpenAIFrameReviewer(VisualReviewer):
         job_id: str,
         chat_id: str | None = None,
         tenant_id: str | None = None,
+        brief: str | None = None,
     ) -> VisualReviewVerdict:
-        content: list[dict] = [{"type": "text", "text": review_text(prompt, diagnostics)}]
+        content: list[dict] = [{"type": "text", "text": review_text(prompt, diagnostics, brief)}]
         for index, frame_path in enumerate(frame_paths):
             mime = mimetypes.guess_type(frame_path)[0] or "image/jpeg"
             encoded = base64.b64encode(Path(frame_path).read_bytes()).decode("ascii")
@@ -142,6 +148,7 @@ class GeminiVideoReviewer(VisualReviewer):
         job_id: str,
         chat_id: str | None = None,
         tenant_id: str | None = None,
+        brief: str | None = None,
     ) -> VisualReviewVerdict:
         if not self.settings.google_api_key:
             raise RuntimeError("OSCILON_GOOGLE_API_KEY is required for Gemini review")
@@ -172,7 +179,7 @@ class GeminiVideoReviewer(VisualReviewer):
             uploaded = client.files.upload(file=video_path)
             response = client.models.generate_content(
                 model=self.model_name,
-                contents=[uploaded, review_text(prompt, diagnostics)],
+                contents=[uploaded, review_text(prompt, diagnostics, brief)],
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     response_schema=VisualReviewVerdict,

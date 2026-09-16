@@ -30,3 +30,8 @@ services:
       args:
         PROFILE: data
         BASE_IMAGE: manimcommunity/manim:stable
+
+  motion:
+    image: oscilon-renderer-motion:latest
+    build:
+      context: ./docker/renderers/motion

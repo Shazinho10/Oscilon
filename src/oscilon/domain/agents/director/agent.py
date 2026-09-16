@@ -32,7 +32,11 @@ class DirectorAgent:
         request = state["request"]
         logger.info("Directing scene plan for job %s", state["job_id"])
         raw_result = self.chain.invoke(
-            {"prompt": request.prompt},
+            {
+                "prompt": request.prompt,
+                "voiceover": "yes" if request.enable_voiceover else "no",
+                "max_duration_seconds": request.max_duration_seconds,
+            },
             config=agent_run_config(
                 self.settings,
                 job_id=state["job_id"],
@@ -42,11 +46,16 @@ class DirectorAgent:
                 tenant_id=state.get("tenant_id"),
             ),
         )
-        plan = coerce_director_plan(raw_result)
+        plan = coerce_director_plan(
+            raw_result,
+            voiceover=request.enable_voiceover,
+            prompt=request.prompt,
+        )
         return {
             "script": plan.script,
             "narration": None,
             "director_plan": plan,
+            "brief": plan.brief,
             "status": JobStatus.GENERATING,
             "error": None,
         }

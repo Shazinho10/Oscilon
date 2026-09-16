@@ -6,6 +6,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from oscilon.application.execution_service import RenderError
+from oscilon.application.motion_service import NoOpMotionWrapper
 from oscilon.application.render_service import RenderService
 from oscilon.domain.agents.code_generator.agent import CodeGenerator
 from oscilon.domain.agents.code_reviewer.agent import CodeReviewer
@@ -32,6 +33,7 @@ def build_graph(
     director: DirectorAgent | None = None,
     narrator: ScriptNarrator | None = None,
     tts_agent: ElevenLabsTTSAgent | None = None,
+    motion_wrapper: Any | None = None,
     status_callback: StatusCallback | None = None,
     checkpointer: Any | None = None,
     settings: Settings | None = None,
@@ -43,6 +45,7 @@ def build_graph(
     director = director or DirectorAgent(settings=settings)
     narrator = narrator or ScriptNarrator(settings=settings)
     tts_agent = tts_agent or ElevenLabsTTSAgent(settings=settings)
+    motion_wrapper = motion_wrapper or NoOpMotionWrapper()
 
     def report(state: AnimationState, status: JobStatus, error: str | None = None, artifact=None):
         logger.info("Job %s entered stage %s", state["job_id"], status.value)
@@ -210,11 +213,11 @@ def build_graph(
                             "video_path": artifact.video_path,
                         }
                     )
-                report(state, JobStatus.COMPLETED, artifact=artifact)
+                report(state, JobStatus.RENDERING_FINAL, artifact=artifact)
                 return {
                     "artifact": artifact,
                     "voiceover": voiceover,
-                    "status": JobStatus.COMPLETED,
+                    "status": JobStatus.RENDERING_FINAL,
                     "error": None,
                 }
             except RenderError as exc:
@@ -222,6 +225,36 @@ def build_graph(
                     span.update(level="ERROR", status_message=str(exc), output={"status": "error"})
                 report(state, JobStatus.FAILED, str(exc))
                 return {"error": str(exc), "status": JobStatus.FAILED}
+
+    def wrap_motion(state: AnimationState) -> dict:
+        artifact = state.get("artifact")
+        plan = state.get("director_plan")
+        request = state["request"]
+        try:
+            if (
+                artifact is not None
+                and motion_wrapper is not None
+                and motion_wrapper.should_wrap(plan, request)
+            ):
+                artifact = motion_wrapper.wrap(
+                    state["job_id"],
+                    artifact,
+                    plan,
+                    narration=state.get("narration"),
+                    voiceover=state.get("voiceover"),
+                )
+        except Exception as exc:
+            logger.warning(
+                "Motion wrap failed for job %s; keeping the science render: %s",
+                state["job_id"],
+                exc,
+            )
+        report(state, JobStatus.COMPLETED, artifact=artifact)
+        return {
+            "artifact": artifact,
+            "status": JobStatus.COMPLETED,
+            "error": None,
+        }
 
     def fail(state: AnimationState) -> dict:
         error = state.get("error") or "Oscilon exhausted its retry budget"
@@ -275,6 +308,11 @@ def build_graph(
         logger.info("Routing job %s back to generation after render failure", state["job_id"])
         return "generate"
 
+    def route_after_final(state: AnimationState) -> str:
+        if state.get("status") == JobStatus.FAILED:
+            return "completed_fail"
+        return "wrap_motion"
+
     def route_visual_review(state: AnimationState) -> str:
         verdict = state.get("visual_review")
         if verdict and verdict.approved:
@@ -296,6 +334,7 @@ def build_graph(
     builder.add_node("render_preview", render_preview)
     builder.add_node("review_visuals", review_visuals)
     builder.add_node("render_final", render_final)
+    builder.add_node("wrap_motion", wrap_motion)
     builder.add_node("fail", fail)
 
     builder.add_conditional_edges(START, route_start)
@@ -305,6 +344,11 @@ def build_graph(
     builder.add_conditional_edges("render_preview", route_preview)
     builder.add_conditional_edges("review_visuals", route_visual_review)
     builder.add_edge("narrate", "render_final")
-    builder.add_edge("render_final", END)
+    builder.add_conditional_edges(
+        "render_final",
+        route_after_final,
+        {"wrap_motion": "wrap_motion", "completed_fail": END},
+    )
+    builder.add_edge("wrap_motion", END)
     builder.add_edge("fail", END)
     return builder.compile(checkpointer=checkpointer)

@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     renderer_physics_image: str = "oscilon-renderer-physics:latest"
     renderer_chemistry_image: str = "oscilon-renderer-chemistry:latest"
     renderer_data_image: str = "oscilon-renderer-data:latest"
+    renderer_motion_image: str = "oscilon-renderer-motion:latest"
     render_timeout_seconds: int = 180
     render_memory: str = "2g"
     render_cpus: float = 2.0
@@ -76,6 +77,7 @@ class Settings(BaseSettings):
             "physics": self.renderer_physics_image,
             "chemistry": self.renderer_chemistry_image,
             "data": self.renderer_data_image,
+            "motion": self.renderer_motion_image,
         }
         try:
             return images[profile]

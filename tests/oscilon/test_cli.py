@@ -65,6 +65,7 @@ def test_cli_runs_pipeline_and_prints_artifact(tmp_path, capsys) -> None:
     assert exit_code == 0
     assert services.last_request.enable_visual_review is False
     assert services.last_request.enable_voiceover is False
+    assert services.last_request.enable_director is True
     out = capsys.readouterr().out
     assert "Animation created:" in out
     assert "Oscilon chat:" in out
@@ -83,7 +84,28 @@ def test_cli_returns_failure_status(tmp_path, capsys) -> None:
     assert "test failure" in capsys.readouterr().err
 
 
+def test_cli_can_disable_director(tmp_path) -> None:
+    services = FakeCliServices(tmp_path)
+
+    exit_code = run(
+        ["--no-director", "Animate a sine wave moving from left to right."],
+        services_factory=lambda: services,
+    )
+
+    assert exit_code == 0
+    assert services.last_request.enable_director is False
+
+
 def test_cli_can_enable_visual_review(tmp_path) -> None:
+    services = FakeCliServices(tmp_path)
+
+    exit_code = run(
+        ["--visual-review", "Animate a sine wave moving from left to right."],
+        services_factory=lambda: services,
+    )
+
+    assert exit_code == 0
+    assert services.last_request.enable_visual_review is True
     services = FakeCliServices(tmp_path)
 
     exit_code = run(
