@@ -6,7 +6,7 @@ import Thread from './components/Thread';
 import Composer from './components/Composer';
 import Toast from './components/Toast';
 import { NODES } from './lib/flow';
-import { formatTime, isShortPrompt, shorten, uid, wait } from './lib/helpers';
+import { formatTime, shorten, uid, wait } from './lib/helpers';
 import { createJob, getJob, createChat, listChats, getChatSession, type ChatRecord, deleteChatSession } from './lib/api';
 import { activeIndexFor, stepsFor } from './lib/progress';
 import type { ChoiceAction, FlowValues, Message, Stage } from './types';
@@ -25,6 +25,8 @@ export default function App() {
   const [values, setValues] = useState<FlowValues>({});
   const [title, setTitle] = useState('Untitled video');
   const [started, setStarted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [voiceover, setVoiceover] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [sessions, setSessions] = useState<ChatRecord[]>([])
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
@@ -74,75 +76,33 @@ export default function App() {
 
   async function start(topic: string) {
     try {
-      const newChat: any = await createChat(topic)
-      flow.current = { chatId: newChat.id, topic, voiceover: false, awaitingBrief: false }
-      setSessions((prev: any) => [newChat, ...prev])
-      setActiveChatId(newChat.id)
+      if (!flow.current.chatId) {
+        const newChat: any = await createChat(topic)
+        flow.current.chatId = newChat.id
+        setSessions((prev: any) => [newChat, ...prev])
+        setActiveChatId(newChat.id)
+      }
+      flow.current.topic = topic
+      flow.current.voiceover = voiceover
+      flow.current.awaitingBrief = false
     } catch (error) {
       setStarted(false)
+      setBusy(false)
       setToast('failed to start chat session')
       return
     }
     setStarted(true);
     setTitle(topic);
-    setValues({ topic: shorten(topic, 22) });
-    addUser(topic);
-    if (isShortPrompt(topic)) {
-      setStage('topic');
-      flow.current.awaitingBrief = true;
-      await wait(430);
-      await say(
-        `Got it — ${topic}. Anything we should hit or skip? You can add who it's for, what to show, or what to leave out.`,
-      );
-      push({
-        id: uid(),
-        kind: 'choices',
-        resolved: false,
-        options: [{ label: 'Skip', action: 'brief-skip', sub: true }],
-      });
-      return;
-    }
-
-    await askVoice(topic);
-  }
-
-  async function askVoice(topic: string) {
-    flow.current.awaitingBrief = false;
-    setStage('voice');
-    await wait(280);
-    await say(`Got it — ${topic}. Do you want a voice over?`);
-    push({
-      id: uid(),
-      kind: 'choices',
-      resolved: false,
-      options: [
-        { label: 'Yes', action: 'voice-yes' },
-        { label: 'No', action: 'voice-no' },
-      ],
+    setValues({
+      topic: shorten(topic, 22),
+      voice: voiceover ? 'With voice' : 'Silent',
     });
-  }
-
-  async function applyBrief(detail: string) {
-    const merged = `${flow.current.topic}\n\n${detail}`.trim();
-    flow.current.topic = merged;
-    flow.current.awaitingBrief = false;
-    setTitle(merged);
-    setValue('topic', shorten(merged, 22));
-    addUser(detail, 'Brief');
-    await askVoice(merged);
-  }
-
-  async function handleVoice(wantsVoice: boolean) {
-    flow.current.voiceover = wantsVoice;
-    setValue('voice', wantsVoice ? 'With voice' : 'Silent');
-    addUser(wantsVoice ? 'Yes' : 'No', 'Voice over');
-
-    await wait(280);
-    await say('Starting your animation now.');
+    addUser(topic, voiceover ? 'Voice on' : undefined);
     await runGeneration();
   }
 
   async function runGeneration() {
+    setBusy(true);
     setStage('video');
 
     const steps = stepsFor();
@@ -201,6 +161,7 @@ export default function App() {
 
   async function failGeneration(progressId: string, error: string) {
     stopPolling();
+    setBusy(false);
     patch(progressId, (m) => (m.kind === 'progress' ? { ...m, active: m.steps.length } : m));
     await wait(150);
     await say(`Oscilon hit an error: ${shorten(error, 400)}`);
@@ -219,6 +180,7 @@ export default function App() {
       `${formatTime(video.duration_seconds)}${flow.current.voiceover ? ' · voiced' : ' · silent'}`,
     );
     setStage('refine');
+    setBusy(false);
 
     push({
       id: uid(),
@@ -248,16 +210,10 @@ export default function App() {
     patch(messageId, (m) => (m.kind === 'choices' ? { ...m, resolved: true } : m));
 
     switch (action) {
-      case 'voice-yes':
-        return handleVoice(true);
-      case 'voice-no':
-        return handleVoice(false);
-      case 'brief-skip':
-        flow.current.awaitingBrief = false;
-        addUser('Skip', 'Brief');
-        return askVoice(flow.current.topic);
       case 'restart':
         return reset();
+      default:
+        return;
     }
   }
 
@@ -266,12 +222,13 @@ export default function App() {
   function reset() {
     stopPolling();
     setActiveChatId(null)
-    flow.current = { chatId: null, topic: '', voiceover: false, awaitingBrief: false };
+    flow.current = { chatId: null, topic: '', voiceover, awaitingBrief: false };
     setMessages([]);
     setStage('topic');
-    setValues({});
+    setValues(voiceover ? { voice: 'With voice' } : {});
     setTitle('Untitled video');
     setStarted(false);
+    setBusy(false);
   }
 
   useEffect(() => stopPolling, []);
@@ -298,23 +255,12 @@ export default function App() {
       flow.current = {
         chatId: data.chat.id,
         topic: data.chat.title,
-        voiceover: false,
+        voiceover,
         awaitingBrief: false,
       }
       const uiMessages: Message[] = []
       if (data.messages.length === 0) {
-        uiMessages.push({ id: uid(), kind: 'user', text: data.chat.title });
-        uiMessages.push({ id: uid(), kind: 'assistant', text: 'You left before we started generating! Do you want a voice over?' });
-        uiMessages.push({
-          id: uid(),
-          kind: 'choices',
-          resolved: false,
-          options: [
-            { label: 'Yes', action: 'voice-yes' },
-            { label: 'No', action: 'voice-no' },
-          ],
-        });
-        setStage('voice');
+        setStage('topic');
       }
       else {
         data.messages.forEach((row: any) => {
@@ -358,6 +304,7 @@ export default function App() {
       }
       setMessages(uiMessages)
       setStarted(true)
+      setBusy(false)
       setActiveChatId(sessionId)
     }
     catch (error) {
@@ -417,15 +364,24 @@ export default function App() {
 
         <Composer
           showSuggestions={!started}
+          voiceover={voiceover}
+          onToggleVoice={() => {
+            if (busy) return;
+            setVoiceover((on) => {
+              const next = !on;
+              flow.current.voiceover = next;
+              setValue('voice', next ? 'With voice' : 'Silent');
+              return next;
+            });
+          }}
+          busy={busy}
           onSend={(text) => {
-            if (!started) {
+            if (busy) return;
+            if (!started || stage === 'topic') {
               start(text);
-            } else if (flow.current.awaitingBrief || stage === 'topic' || stage === 'voice') {
-              applyBrief(text);
-            } else {
-              addUser(text);
-              say('Use the buttons above to keep moving, or press Restart to start a new animation.');
+              return;
             }
+            setToast('Wait for this video, or press Restart.');
           }}
         />
       </main>
